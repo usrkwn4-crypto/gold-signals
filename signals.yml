@@ -1,0 +1,110 @@
+name: Gold signals
+
+on:
+  schedule:
+    - cron: "17 * * * 1-5"   # every hour at :17 UTC, Monday-Friday (candle close + data delay)
+    - cron: "17 23 * * 0"    # Sunday 23:17 UTC, right after gold reopens
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
+    inputs:
+      test:
+        description: "Only send a test alert to Telegram"
+        type: boolean
+        default: false
+  push:                       # rebuild the website when you upload changed files
+    branches: [main, master]
+    paths-ignore:
+      - "data/**"             # the bot's own state commits don't trigger a run
+      - "reports/**"
+
+permissions:
+  contents: write             # lets the bot save its memory (open signal, last candle) in the repo
+
+concurrency:
+  group: gold-signals
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-cloud.txt
+
+      - name: Install
+        run: pip install -r requirements-cloud.txt
+
+      - name: Test alert
+        if: ${{ inputs.test }}
+        run: python signals.py --test
+
+      - name: Check for signals
+        if: ${{ !inputs.test }}
+        run: python signals.py --once
+
+      - name: Save bot state
+        if: ${{ !inputs.test }}
+        run: |
+          git config user.name "gold-signals-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in data/signal_state.json data/news_cache.json reports/signals.csv; do
+            if [ -f "$f" ]; then git add -f "$f"; fi
+          done
+          if git diff --cached --quiet; then
+            echo "No state change."
+          else
+            git commit -m "bot: update state"
+            git pull --rebase --quiet
+            git push
+          fi
+
+  # Rebuild the dashboard + live chart and publish them on GitHub Pages.
+  # Needs Settings -> Pages -> Source: "GitHub Actions" (see SETUP.md, step 6).
+  pages:
+    needs: check
+    if: ${{ !inputs.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # includes the state the check job just saved
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-cloud.txt
+
+      - name: Install
+        run: pip install -r requirements-cloud.txt
+
+      - name: Build pages
+        run: |
+          python dashboard.py
+          python chart.py
+          mkdir -p site
+          cp reports/dashboard.html site/index.html
+          cp reports/chart.html site/chart.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

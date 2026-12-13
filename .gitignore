@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+secrets.env
+.claude/
+reports/*.html
+reports/*.csv
+!reports/signals.csv
+data/*
+!data/signal_state.json
+!data/news_cache.json
