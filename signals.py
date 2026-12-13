@@ -108,11 +108,12 @@ $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell
 IN_CLOUD = bool(os.environ.get("GITHUB_ACTIONS"))
 
 
-def alert(title: str, body: str):
+def alert(title: str, body: str) -> bool:
+    """Console + Telegram + Windows pop-up. Returns True if Telegram accepted the message."""
     say(f"*** {title} *** {body}")
-    notify.send(f"🟡 {title}\n" + body.replace(" | ", "\n"))
+    sent = notify.send(f"🟡 {title}\n" + body.replace(" | ", "\n"))
     if not cfg.SIGNAL_POPUP or os.name != "nt" or IN_CLOUD:
-        return
+        return sent
     try:
         import winsound
         winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
@@ -124,6 +125,7 @@ def alert(title: str, body: str):
                        env=env, timeout=20, capture_output=True)
     except Exception as exc:  # noqa: BLE001
         say(f"(pop-up failed: {exc})")
+    return sent
 
 
 # ---------------------------------------------------------------- core
@@ -241,7 +243,14 @@ def main():
     ap.add_argument("--test", action="store_true", help="send a test alert and exit")
     args = ap.parse_args()
     if args.test:
-        alert("XAUUSD test alert", "If you got this, signal alerts work.")
+        if IN_CLOUD and not notify.enabled():
+            raise SystemExit("TEST FAILED: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID secrets are missing or empty.")
+        sent = alert("XAUUSD test alert", "If you got this, signal alerts work.")
+        if notify.enabled():
+            if not sent:   # makes the GitHub run red instead of a misleading green tick
+                raise SystemExit("TEST FAILED: Telegram refused the message (see the error above). "
+                             "Check the bot token, the chat ID, and that you pressed Start in your bot.")
+            say("Telegram accepted the test message.")
         return
 
     say(f"Gold signals running | strategy v2 + news filter | risk {cfg.RISK_PER_TRADE:.0%} of "
