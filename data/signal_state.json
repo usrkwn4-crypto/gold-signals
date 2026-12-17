@@ -1,7 +1,7 @@
 {
-  "last_bar": "2026-12-17 01:00:00",
+  "last_bar": "2026-12-17 12:00:00",
   "open": null,
-  "summary": "Last candle Thu 17 Dec 01:00 UTC: 3690.50 (futures)\nH1 trend DOWN\nBuy above 3714.50 / sell below 3632.70",
+  "summary": "Last candle Thu 17 Dec 12:00 UTC: 3707.70 (futures)\nH1 trend DOWN\nBuy above 3706.40 / sell below 3632.70",
   "fails": 0,
-  "heartbeat": "2026-12-16"
+  "heartbeat": "2026-12-17"
 }
